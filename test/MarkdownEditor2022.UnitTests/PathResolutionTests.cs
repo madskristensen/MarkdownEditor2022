@@ -805,34 +805,23 @@ namespace MarkdownEditor2022.UnitTests
         public void CreateFromHtmlTemplate_FallsBackToUserProfileTemplate()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            string userProfile = Path.Combine(tempDir, "profile");
             Directory.CreateDirectory(tempDir);
-
-            string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            string profileTemplate = Path.Combine(userProfile, "md-template.html");
-            bool hadExistingProfileTemplate = File.Exists(profileTemplate);
-            string? originalProfileTemplateContent = hadExistingProfileTemplate ? File.ReadAllText(profileTemplate) : null;
+            Directory.CreateDirectory(userProfile);
 
             try
             {
                 string markdownFile = Path.Combine(tempDir, "readme.md");
+                string profileTemplate = Path.Combine(userProfile, "md-template.html");
                 File.WriteAllText(markdownFile, "# Test");
                 File.WriteAllText(profileTemplate, "<html><body>profile-[content]</body></html>");
 
-                string result = HtmlGenerationService.CreateFromHtmlTemplate(markdownFile, "Title", "<p>Body</p>");
+                string result = HtmlGenerationService.CreateFromHtmlTemplate(markdownFile, "Title", "<p>Body</p>", userProfile);
 
                 StringAssert.Contains(result, "profile-<p>Body</p>");
             }
             finally
             {
-                if (hadExistingProfileTemplate)
-                {
-                    File.WriteAllText(profileTemplate, originalProfileTemplateContent);
-                }
-                else if (File.Exists(profileTemplate))
-                {
-                    File.Delete(profileTemplate);
-                }
-
                 if (Directory.Exists(tempDir))
                 {
                     Directory.Delete(tempDir, true);

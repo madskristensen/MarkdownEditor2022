@@ -195,6 +195,11 @@ namespace MarkdownEditor2022
 
         internal static string CreateFromHtmlTemplate(string markdownFile, string title, string htmlContent)
         {
+            return CreateFromHtmlTemplate(markdownFile, title, htmlContent, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        }
+
+        internal static string CreateFromHtmlTemplate(string markdownFile, string title, string htmlContent, string userProfileDirectory)
+        {
             if (string.IsNullOrWhiteSpace(markdownFile))
             {
                 throw new ArgumentException("Markdown file path cannot be null or empty.", nameof(markdownFile));
@@ -212,7 +217,7 @@ namespace MarkdownEditor2022
 
             try
             {
-                string templateFile = GetHtmlTemplateFile(markdownFile);
+                string templateFile = GetHtmlTemplateFile(markdownFile, userProfileDirectory);
                 string template = File.ReadAllText(templateFile);
 
                 if (template.IndexOf("[content]", StringComparison.OrdinalIgnoreCase) < 0)
@@ -261,7 +266,7 @@ namespace MarkdownEditor2022
             }
         }
 
-        private static string GetHtmlTemplateFile(string markdownFile)
+        private static string GetHtmlTemplateFile(string markdownFile, string userProfileDirectory)
         {
             string folder = Path.GetDirectoryName(markdownFile);
             string templatePath = FindFileRecursively(folder, _htmlTemplateFileName);
@@ -271,7 +276,7 @@ namespace MarkdownEditor2022
                 return templatePath;
             }
 
-            string profileTemplate = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), _htmlTemplateFileName);
+            string profileTemplate = Path.Combine(userProfileDirectory, _htmlTemplateFileName);
             if (File.Exists(profileTemplate))
             {
                 return profileTemplate;

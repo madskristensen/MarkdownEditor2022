@@ -5,6 +5,7 @@ using MarkdownEditor2022.Services;
 namespace MarkdownEditor2022.UnitTests
 {
     [TestClass]
+    [DoNotParallelize]
     public class PdfExportServiceTests
     {
         [TestMethod]
