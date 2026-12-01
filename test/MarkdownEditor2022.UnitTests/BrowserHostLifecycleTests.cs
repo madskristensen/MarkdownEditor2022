@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Microsoft.VisualStudio.Threading;
 using static MarkdownEditor2022.UnitTests.HostLifecycleWpfFixture;
 
 namespace MarkdownEditor2022.UnitTests
@@ -96,6 +97,41 @@ namespace MarkdownEditor2022.UnitTests
             {
                 Call(browser, "BrowserLoaded", browser._browser, new RoutedEventArgs());
                 AssertBrowserState(browser, ready: false, initializing: true);
+            }
+        });
+
+        [TestMethod, Timeout(90000)]
+        public Task UpdateBrowser_SupersededAndSuspendedUpdatesCancelWhileGateIsHeld() => RunAsync(async fixture =>
+        {
+            Browser browser = fixture.CreateBrowser(initializing: true);
+            using JoinableTaskContext context = new(Thread.CurrentThread, SynchronizationContext.Current);
+            using ReentrantSemaphore gate = ReentrantSemaphore.Create(1, context, ReentrantSemaphore.ReentrancyMode.NotRecognized);
+            Set(browser, "_updateGate", new Lazy<ReentrantSemaphore>(() => gate));
+            TaskCompletionSource<bool> entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource<bool> release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task holder = gate.ExecuteAsync(async () =>
+            {
+                entered.SetResult(true);
+                await release.Task;
+            });
+
+            try
+            {
+                await entered.Task;
+                Task first = browser.UpdateBrowserAsync();
+                Assert.IsFalse(first.IsCompleted);
+                Task second = browser.UpdateBrowserAsync();
+                await first;
+                Assert.IsFalse(second.IsCompleted);
+                browser.SuspendUpdates();
+                await second;
+                Assert.IsFalse(holder.IsCompleted);
+                Assert.IsNull(GetValue(browser, "_updateCancellation"));
+            }
+            finally
+            {
+                release.TrySetResult(true);
+                await holder;
             }
         });
 

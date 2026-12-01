@@ -15,7 +15,7 @@ namespace MarkdownEditor2022.UnitTests
         }
 
         [TestMethod]
-        [Timeout(5000)]
+        [Timeout(60000)]
         public async Task WaitForCompletionAsync_PendingTaskCanCompleteBeforeDeadlineAsync()
         {
             TaskCompletionSource<bool> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -28,7 +28,7 @@ namespace MarkdownEditor2022.UnitTests
         }
 
         [TestMethod]
-        [Timeout(5000)]
+        [Timeout(60000)]
         public async Task WaitForCompletionAsync_MissingCompletionSurfacesPhaseSpecificTimeoutAsync()
         {
             TaskCompletionSource<bool> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);

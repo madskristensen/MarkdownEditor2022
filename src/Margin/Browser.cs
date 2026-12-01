@@ -47,7 +47,8 @@ namespace MarkdownEditor2022
         private int _updateVersion;
         private readonly object _updateCancellationLock = new();
         private CancellationTokenSource _updateCancellation;
-        private readonly SemaphoreSlim _updateGate = new(1, 1);
+        private readonly Lazy<ReentrantSemaphore> _updateGate = new(() => ReentrantSemaphore.Create(
+            1, ThreadHelper.JoinableTaskContext, ReentrantSemaphore.ReentrancyMode.NotRecognized));
         private bool _browserReady;
         private bool _browserInitializing;
         private bool _fullRefreshRequested = true;
@@ -1175,86 +1176,86 @@ namespace MarkdownEditor2022
                 updateVersion = ++_updateVersion;
             }
 
-            bool gateAcquired = false;
             try
             {
-                await _updateGate.WaitAsync(updateToken);
-                gateAcquired = true;
-                await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync(updateToken);
-
-                if (_isDisposed || !_browserReady || !_textView.GetMarkdownViewModeController().ShowsPreview || updateToken.IsCancellationRequested)
+                await _updateGate.Value.ExecuteAsync(async () =>
                 {
-                    return;
-                }
+                    await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync(updateToken);
 
-                string html;
-                MarkdownDocument renderedMarkdown = null;
-
-                if (IsMermaidFile)
-                {
-                    ITextSnapshot snapshot = _textView.TextBuffer.CurrentSnapshot;
-                    await EnsurePreviewRootAsync(null, updateToken);
-                    html = await Task.Run(() => $"<pre class=\"mermaid\">{WebUtility.HtmlEncode(snapshot.GetText())}</pre>", updateToken);
-                }
-                else
-                {
-                    // Wait for initial parsing to complete before rendering (fixes #127, #142)
-                    // Use a timeout to prevent indefinite waiting
-                    using CancellationTokenSource timeoutCts = new(TimeSpan.FromSeconds(10));
-                    using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token, updateToken);
-                    await _document.WaitForInitialParseAsync(linkedCts.Token);
-
-                    MarkdownDocument markdown = _document.Markdown;
-                    if (markdown == null)
-                    {
-                        return; // Document not yet parsed or parsing failed
-                    }
-
-                    if (!_fullRefreshRequested && ReferenceEquals(markdown, _lastRenderedMarkdown))
+                    if (_isDisposed || !_browserReady || !_textView.GetMarkdownViewModeController().ShowsPreview || updateToken.IsCancellationRequested)
                     {
                         return;
                     }
 
-                    html = await RenderMarkdownToHtmlAsync(markdown, updateToken);
-                    renderedMarkdown = markdown;
-                }
+                    string html;
+                    MarkdownDocument renderedMarkdown = null;
 
-                if (updateToken.IsCancellationRequested || updateVersion != Volatile.Read(ref _updateVersion) || _isDisposed)
-                {
-                    return;
-                }
+                    if (IsMermaidFile)
+                    {
+                        ITextSnapshot snapshot = _textView.TextBuffer.CurrentSnapshot;
+                        await EnsurePreviewRootAsync(null, updateToken);
+                        html = await Task.Run(() => $"<pre class=\"mermaid\">{WebUtility.HtmlEncode(snapshot.GetText())}</pre>", updateToken);
+                    }
+                    else
+                    {
+                        // Wait for initial parsing to complete before rendering (fixes #127, #142)
+                        // Use a timeout to prevent indefinite waiting
+                        using CancellationTokenSource timeoutCts = new(TimeSpan.FromSeconds(10));
+                        using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token, updateToken);
+                        await _document.WaitForInitialParseAsync(linkedCts.Token);
 
-                if (!_fullRefreshRequested && string.Equals(html, _lastRenderedHtml, StringComparison.Ordinal))
-                {
+                        MarkdownDocument markdown = _document.Markdown;
+                        if (markdown == null)
+                        {
+                            return; // Document not yet parsed or parsing failed
+                        }
+
+                        if (!_fullRefreshRequested && ReferenceEquals(markdown, _lastRenderedMarkdown))
+                        {
+                            return;
+                        }
+
+                        html = await RenderMarkdownToHtmlAsync(markdown, updateToken);
+                        renderedMarkdown = markdown;
+                    }
+
+                    if (updateToken.IsCancellationRequested || updateVersion != Volatile.Read(ref _updateVersion) || _isDisposed)
+                    {
+                        return;
+                    }
+
+                    if (!_fullRefreshRequested && string.Equals(html, _lastRenderedHtml, StringComparison.Ordinal))
+                    {
+                        _lastRenderedMarkdown = renderedMarkdown;
+                        return;
+                    }
+
+                    // Cancellation stops the host wait, not JavaScript already changing the DOM.
+                    // Do not let undo compare against content that may no longer be displayed.
+                    _lastRenderedHtml = null;
+                    _lastRenderedMarkdown = null;
+                    await UpdateContentAsync(html, updateToken);
+                    _lastRenderedHtml = html;
                     _lastRenderedMarkdown = renderedMarkdown;
-                    return;
-                }
 
-                // Cancellation stops the host wait, not JavaScript already changing the DOM.
-                // Do not let undo compare against content that may no longer be displayed.
-                _lastRenderedHtml = null;
-                _lastRenderedMarkdown = null;
-                await UpdateContentAsync(html, updateToken);
-                _lastRenderedHtml = html;
-                _lastRenderedMarkdown = renderedMarkdown;
+                    if (updateToken.IsCancellationRequested || updateVersion != Volatile.Read(ref _updateVersion) || _isDisposed)
+                    {
+                        return;
+                    }
 
-                if (updateToken.IsCancellationRequested || updateVersion != Volatile.Read(ref _updateVersion) || _isDisposed)
-                {
-                    return;
-                }
-
-                // Check for pending cross-document fragment navigation
-                if (!string.IsNullOrWhiteSpace(_file) && _pendingFragmentNavigations.TryRemove(Path.GetFullPath(_file), out string pendingFragment))
-                {
-                    // Small delay to ensure content is fully rendered before scrolling
-                    await Task.Delay(100);
-                    await NavigateToFragmentAsync(pendingFragment);
-                }
-                // Only sync navigation if scroll sync is enabled (not applicable for mermaid files)
-                else if (!IsMermaidFile && AdvancedOptions.Instance.EnableScrollSync)
-                {
-                    await SyncNavigationAsync(isTyping: false);
-                }
+                    // Check for pending cross-document fragment navigation
+                    if (!string.IsNullOrWhiteSpace(_file) && _pendingFragmentNavigations.TryRemove(Path.GetFullPath(_file), out string pendingFragment))
+                    {
+                        // Small delay to ensure content is fully rendered before scrolling
+                        await Task.Delay(100);
+                        await NavigateToFragmentAsync(pendingFragment);
+                    }
+                    // Only sync navigation if scroll sync is enabled (not applicable for mermaid files)
+                    else if (!IsMermaidFile && AdvancedOptions.Instance.EnableScrollSync)
+                    {
+                        await SyncNavigationAsync(isTyping: false);
+                    }
+                }, updateToken);
             }
             catch (OperationCanceledException) when (updateToken.IsCancellationRequested)
             {
@@ -1266,11 +1267,6 @@ namespace MarkdownEditor2022
             }
             finally
             {
-                if (gateAcquired)
-                {
-                    _updateGate.Release();
-                }
-
                 lock (_updateCancellationLock)
                 {
                     if (ReferenceEquals(_updateCancellation, updateCancellation))
