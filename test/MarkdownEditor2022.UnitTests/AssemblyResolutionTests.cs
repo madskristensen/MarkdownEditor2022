@@ -9,6 +9,7 @@ namespace MarkdownEditor2022.UnitTests
         private static readonly string[] _disallowedGlobalRedirects =
         [
             "Markdig",
+            "Markdig.Signed",
             "System.Memory",
             "System.Buffers",
             "System.Numerics.Vectors",
@@ -33,6 +34,16 @@ namespace MarkdownEditor2022.UnitTests
         }
 
         [TestMethod]
+        public void ExtensionAssembly_ReferencesSignedMarkdig()
+        {
+            AssemblyName markdigReference = typeof(AssemblyResolution).Assembly.GetReferencedAssemblies()
+                .Single(name => name.Name == "Markdig.Signed");
+
+            Assert.IsTrue(markdigReference.GetPublicKeyToken() is { Length: > 0 });
+            Assert.AreEqual(markdigReference.FullName, typeof(Markdig.Markdown).Assembly.FullName);
+        }
+
+        [TestMethod]
         public void ShouldHandleRequest_ReturnsTrue_ForExtensionRequestingScopedDependency()
         {
             Assembly extensionAssembly = typeof(AssemblyResolution).Assembly;
@@ -41,9 +52,11 @@ namespace MarkdownEditor2022.UnitTests
                 extensionAssembly,
                 "System.Memory, Version=4.0.5.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51"));
 
-            Assert.IsTrue(AssemblyResolution.ShouldHandleRequest(
-                extensionAssembly,
-                "Markdig, Version=1.3.0.0, Culture=neutral, PublicKeyToken=null"));
+            string markdigName = typeof(Markdig.Markdown).Assembly.FullName!;
+            Assert.IsTrue(AssemblyResolution.ShouldHandleRequest(extensionAssembly, markdigName));
+            Assert.AreEqual(
+                Path.Combine(Path.GetDirectoryName(extensionAssembly.Location)!, "Markdig.Signed.dll"),
+                AssemblyResolution.GetCandidatePath(markdigName));
         }
 
         [TestMethod]
@@ -70,6 +83,9 @@ namespace MarkdownEditor2022.UnitTests
             Assert.IsFalse(AssemblyResolution.ShouldHandleRequest(
                 extensionAssembly,
                 "Newtonsoft.Json, Version=13.0.0.0, Culture=neutral, PublicKeyToken=30ad4fe6b2a6aeed"));
+            Assert.IsFalse(AssemblyResolution.ShouldHandleRequest(
+                extensionAssembly,
+                "Markdig, Version=1.3.0.0, Culture=neutral, PublicKeyToken=null"));
         }
     }
 }

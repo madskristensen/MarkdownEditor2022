@@ -17,7 +17,7 @@ namespace MarkdownEditor2022
     {
         private static readonly HashSet<string> _scopedAssemblies = new(StringComparer.OrdinalIgnoreCase)
         {
-            "Markdig",
+            "Markdig.Signed",
             "System.Memory",
             "System.Buffers",
             "System.Numerics.Vectors",

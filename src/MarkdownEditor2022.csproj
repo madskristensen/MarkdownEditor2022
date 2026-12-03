@@ -134,14 +134,14 @@
       <IncludeAssets>compile; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.VSSDK.BuildTools" PrivateAssets="all" />
-    <PackageReference Include="Markdig" IncludeAssets="all" />
+    <PackageReference Include="Markdig.Signed" IncludeAssets="all" />
     <PackageReference Include="Microsoft.Web.WebView2" />
   </ItemGroup>
 
   <!-- Include Markdig and its transitive dependencies in the VSIX container. -->
   <Target Name="IncludeMarkdigDependencies" AfterTargets="GetVsixSourceItems">
     <ItemGroup>
-      <VSIXSourceItem Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'Markdig'&#xD;&#xA;                                  or '%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'System.Memory'&#xD;&#xA;                                  or '%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'System.Buffers'&#xD;&#xA;                                  or '%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'System.Numerics.Vectors'&#xD;&#xA;                                  or '%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'System.Runtime.CompilerServices.Unsafe'" />
+      <VSIXSourceItem Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'Markdig.Signed'&#xD;&#xA;                                  or '%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'System.Memory'&#xD;&#xA;                                  or '%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'System.Buffers'&#xD;&#xA;                                  or '%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'System.Numerics.Vectors'&#xD;&#xA;                                  or '%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'System.Runtime.CompilerServices.Unsafe'" />
     </ItemGroup>
   </Target>
 
